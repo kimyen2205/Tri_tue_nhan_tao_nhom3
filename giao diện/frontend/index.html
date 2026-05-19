@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KTH Action Recognition — Human Motion Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════ HERO -->
+<header class="hero">
+  <div class="container">
+    <div class="hero-title-group">
+      <h1 class="hero-title">KTH Action Recognition</h1>
+      <p class="hero-sub">HOG · Optical Flow · MHI · Improved Dense Trajectories → SVM Linear</p>
+    </div>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════ DEMO SECTION -->
+<section class="section demo-section">
+  <div class="container">
+    <div class="section-header">
+      <h2>Demo Nhận Dạng Hành Động</h2>
+    </div>
+
+    <div class="tab-nav" id="demoTabNav">
+      <button class="tab-btn active" data-group="demo" data-tab="video">Upload Video</button>
+      <button class="tab-btn"        data-group="demo" data-tab="webcam">Webcam Live</button>
+    </div>
+
+    <!-- ─── VIDEO UPLOAD ─── -->
+    <div class="tab-pane active" id="demo-tab-video">
+      <div class="two-col">
+        <!-- Left -->
+        <div>
+          <div class="drop-zone" id="dropZone">
+            <input type="file" id="fileInput" accept=".avi,.mp4,.mov,.mkv,.webm" hidden>
+            <p class="drop-text">Kéo thả video vào đây</p>
+            <p class="drop-hint">hoặc <button class="link-btn" id="browseBtn">chọn file</button> từ máy tính</p>
+            <p class="drop-formats">Hỗ trợ: .avi · .mp4 · .mov · .webm · .mkv</p>
+          </div>
+          <div class="video-preview hidden" id="videoPreview">
+            <video id="videoPlayer" controls preload="metadata"></video>
+            <div class="video-meta-row">
+              <div class="video-meta" id="videoMeta"></div>
+              <button class="btn btn-outline btn-sm" id="changeVideoBtn">Đổi video</button>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block" id="analyzeBtn" disabled>
+            Phân tích ngay
+          </button>
+          <div class="speed-badge hidden" id="speedBadge">
+            <span>CPU Mode</span>
+            <span id="inferenceTime">— ms</span>
+          </div>
+        </div>
+        <!-- Right -->
+        <div>
+          <div class="results-panel" id="videoResultsPanel">
+            <div id="videoPlaceholder" class="results-placeholder">
+              <p>Upload và phân tích video<br>để xem kết quả tại đây</p>
+            </div>
+            <div id="videoResultsContent" class="hidden">
+              <div class="result-banner" id="resultBanner">
+                <div class="res-emoji" id="resultEmoji">🏃</div>
+                <div class="res-info">
+                  <div class="res-label" id="resultLabel">—</div>
+                  <div class="res-conf"  id="resultConf">—%</div>
+                </div>
+                <div class="gauge-wrap">
+                  <svg class="gauge-svg" viewBox="0 0 100 58">
+                    <path d="M10,54 A44,44 0 0,1 90,54" fill="none" stroke="#E5E7EB" stroke-width="10" stroke-linecap="round"/>
+                    <path d="M10,54 A44,44 0 0,1 90,54" fill="none" stroke="#10B981" stroke-width="10" stroke-linecap="round"
+                          id="gaugeArc" stroke-dasharray="0 138.23" style="transition:all .5s ease"/>
+                  </svg>
+                  <div class="gauge-num" id="gaugeNum">0%</div>
+                </div>
+              </div>
+              <div class="prob-section">
+                <p class="prob-title">Xác suất từng lớp</p>
+                <canvas id="probChart" height="190"></canvas>
+              </div>
+              <div class="timeline-section hidden" id="timelineSection">
+                <p class="prob-title">Timeline hành động</p>
+                <div class="timeline-bar" id="timelineBar"></div>
+                <div class="timeline-ticks" id="timelineTicks"></div>
+              </div>
+              <div class="result-footer">
+                <button class="btn btn-outline btn-sm" id="exportBtn">Xuất báo cáo</button>
+                <span class="frame-info" id="frameInfo"></span>
+              </div>
+            </div>
+            <div id="videoLoading" class="loading-overlay hidden">
+              <div class="spinner"></div>
+              <p>Đang phân tích từng đoạn…</p>
+              <small id="loadingDetail">HOG · Optical Flow · MHI · IDT</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── WEBCAM LIVE ─── -->
+    <div class="tab-pane" id="demo-tab-webcam">
+      <div class="two-col">
+        <!-- Left -->
+        <div>
+          <div class="cam-wrap" id="camWrap">
+            <video id="webcamVideo" autoplay muted playsinline style="display:none"></video>
+            <canvas id="webcamCanvas"></canvas>
+            <div class="cam-ph" id="camPh">
+              <p>Nhấn "Bật Camera" để bắt đầu</p>
+            </div>
+            <div class="cam-live-tag hidden" id="camLiveTag"><span class="blink-dot"></span>LIVE</div>
+            <div class="cam-analyzing hidden" id="camAnalyzing">
+              <div class="spinner-sm"></div> Đang phân tích…
+            </div>
+          </div>
+          <div class="cam-controls">
+            <button class="btn btn-success" id="startCamBtn">Bật Camera</button>
+            <button class="btn btn-danger  hidden" id="stopCamBtn">Tắt Camera</button>
+          </div>
+          <p class="cam-hint">Tự động phân tích mỗi 10 giây · Đứng trong khung hình, thực hiện 1 hành động liên tục</p>
+        </div>
+        <!-- Right -->
+        <div>
+          <div class="results-panel">
+            <h3 class="live-header">Live Prediction</h3>
+            <div id="livePlaceholder" class="results-placeholder">
+              <p>Đang chờ tín hiệu webcam…</p>
+            </div>
+            <div id="liveData" class="hidden">
+              <div class="result-banner" id="liveBanner">
+                <div class="res-emoji" id="liveEmoji">🏃</div>
+                <div class="res-info">
+                  <div class="res-label" id="liveLabel">—</div>
+                  <div class="res-conf"  id="liveConf" >—%</div>
+                </div>
+              </div>
+              <div class="snapshot-wrap hidden" id="snapshotWrap">
+                <div class="snapshot-inner">
+                  <img id="snapshotImg" class="snapshot-img" src="" alt="snapshot">
+                  <div class="snapshot-overlay">
+                    <span id="snapshotLabel"></span>
+                    <span id="snapshotTs"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="donut-wrap">
+                <canvas id="donutChart" width="260" height="300"></canvas>
+              </div>
+            </div>
+            <div class="history-wrap">
+              <p class="history-title">Lịch sử gần nhất</p>
+              <div class="history-chips" id="historyChips">
+                <span class="hist-empty">Chưa có dự đoán nào</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════ EXPORT MODAL -->
+<div class="modal-bg hidden" id="exportModal">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <h3>Xuất Báo Cáo</h3>
+      <button class="modal-close-btn" id="modalClose">✕</button>
+    </div>
+    <canvas id="exportCanvas" style="width:100%;border-radius:8px;border:1px solid #E5E7EB"></canvas>
+    <div class="modal-ftr">
+      <button class="btn btn-primary" id="downloadBtn">Tải PNG</button>
+      <button class="btn btn-outline" id="modalCancelBtn">Đóng</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/charts.js"></script>
+<script src="js/webcam.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
